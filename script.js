@@ -848,6 +848,15 @@ function calcKPIs(rows) {
     const docRefsSet = new Set(rows.map(r => (r.DocRef || '').trim()).filter(d => d && d !== '—'));
     const comDocRef = rows.filter(r => r.DocRef && r.DocRef !== '—').length;
 
+    // Valor Total (PRECO_UNITARIO * Qtde)
+    const valorTotal = rows.reduce((s, r) => {
+        const preco = +r.Preco || 0;
+        const qtde = +r.Qtde || 0;
+        const total = r.ValorTotal !== undefined ? (+r.ValorTotal || 0) : (preco * qtde);
+        return s + total;
+    }, 0);
+    const valorUnitarioSoma = rows.reduce((s, r) => s + (+r.Preco || 0), 0);
+
     return {
         totalReservas,
         totalPecas,
@@ -858,7 +867,9 @@ function calcKPIs(rows) {
         pendentes,
         diasMedios,
         totalDocRefs: docRefsSet.size,
-        comDocRef
+        comDocRef,
+        valorTotal,
+        valorUnitarioSoma
     };
 }
 
@@ -867,12 +878,18 @@ function renderKpiGroups() {
     const holder = document.getElementById('kpiGroups');
     if (!holder) return;
 
+    const fmtBRL = v => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(+v || 0);
+
     holder.innerHTML = `
         <div class="kpi-group">
             <div class="kpi-grid">
                 <div class="kpi">
                     <div class="lab">Total de Reservas</div>
                     <div class="val">${NUM(k.totalReservas)}</div>
+                </div>
+                <div class="kpi">
+                    <div class="lab">Valor Total Reservado</div>
+                    <div class="val">${fmtBRL(k.valorTotal)}</div>
                 </div>
                 <div class="kpi">
                     <div class="lab">Nº OS / Orçamentos</div>
