@@ -38,8 +38,15 @@ function withStableScroll(fn) {
 function toNumberBR(x) {
     if (x === null || x === undefined || x === '') return 0;
     if (typeof x === 'number') return x;
-    const s = String(x).trim();
-    const clean = s.replace(/[R$\s]/g, '').replace(/\./g, '').replace(/,/g, '.');
+    const s = String(x).trim().replace(/[R$\s]/g, '');
+    let clean;
+    if (s.includes(',')) {
+        clean = s.replace(/\./g, '').replace(/,/g, '.');
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+        clean = s.replace(/\./g, '');
+    } else {
+        clean = s;
+    }
     const n = parseFloat(clean);
     return isNaN(n) ? 0 : n;
 }
@@ -314,6 +321,8 @@ if (fileInput) {
 }
 
 async function readFile(file) {
+    document.getElementById('alertError')?.classList.remove('show');
+    document.getElementById('alertWarn')?.classList.remove('show');
     try {
         if (!window.XLSX) {
             showError('Biblioteca XLSX não carregada. Verifique sua conexão com a internet.');
@@ -365,15 +374,15 @@ const COLUMN_MAP = {
     Codigo:      { label: 'Código da Peça',    fallback: 'H',  aliases: ['Código', 'Código da Peça', 'Cod Peca', 'Cod. Peça'] },
     Qtde:        { label: 'Quantidade',        fallback: 'I',  aliases: ['Qtde.', 'Qtde', 'Qtd', 'Quantidade'] },
     Cliente:     { label: 'Nome do Cliente',   fallback: 'L',  aliases: ['Cliente', 'Nome do Cliente', 'Nome Cliente', 'Cliente Nome'] },
-    Telefone:    { label: 'Telefone',          fallback: 'M',  aliases: ['Telefone', 'Fone'] },
-    Chassi:      { label: 'Chassi',            fallback: 'U',  aliases: ['CHASSI', 'Chassis'] },
-    Placa:       { label: 'Placa',             fallback: 'V',  aliases: ['PLACA'] },
+    Telefone:    { label: 'Telefone',          fallback: null, optional: true, aliases: ['Telefone', 'Fone'] },
+    Chassi:      { label: 'Chassi',            fallback: null, optional: true, aliases: ['CHASSI', 'Chassis'] },
+    Placa:       { label: 'Placa',             fallback: null, optional: true, aliases: ['PLACA'] },
     Consultor:   { label: 'Consultor',         fallback: 'BD', aliases: ['VENDEDOR_NOME', 'Vendedor', 'Nome Vendedor', 'Consultor'] },
-    DataReserva: { label: 'Data da Reserva',   fallback: 'K',  aliases: ['DATA_RESERVA', 'Data da Reserva', 'Data Reserva'] },
-    Descricao:   { label: 'Descrição da Peça', fallback: 'AM', aliases: ['Descrição', 'Descrição da Peça', 'Descricao Peca', 'Desc. Peça'] },
+    DataReserva: { label: 'Data da Reserva',   fallback: null, aliases: ['DATA_RESERVA', 'Data da Reserva', 'Data Reserva'] },
+    Descricao:   { label: 'Descrição da Peça', fallback: null, aliases: ['Descrição', 'Descrição da Peça', 'Descricao Peca', 'Desc. Peça'] },
     Observacao:  { label: 'Observações',       fallback: 'AU', aliases: ['OBSERVACAO', 'Observação', 'Observações', 'Obs'] },
-    Preco:       { label: 'Preço',             fallback: 'AV', aliases: ['PRECO_UNITARIO', 'Preço Unitário', 'Preço', 'Valor Unitário'] },
-    TipoReserva: { label: 'Tipo de Reserva',   fallback: 'BB', aliases: ['TIPO_RESERVA', 'Tipo Reserva'] }
+    Preco:       { label: 'Preço',             fallback: null, aliases: ['PRECO_UNITARIO', 'Preço Unitário', 'Preço', 'Valor Unitário'] },
+    TipoReserva: { label: 'Tipo de Reserva',   fallback: null, optional: true, aliases: ['TIPO_RESERVA', 'Tipo Reserva'] }
 };
 
 /* Normaliza textos de cabeçalho: minúsculas, sem acentos, sem pontuação.
@@ -427,11 +436,12 @@ function resolveColumns(headerRow) {
         }
     }
 
-    // 3) Fallback pela letra padrão da extração
+    // 3) Fallback pela letra padrão da extração (somente quando configurado)
     for (const f of fields) {
         if (idx[f] !== undefined) continue;
-        const i = XLSX.utils.decode_col(COLUMN_MAP[f].fallback);
-        if (!used.has(i) && !headers[i]) {
+        const fb = COLUMN_MAP[f].fallback;
+        const i = fb ? XLSX.utils.decode_col(fb) : -1;
+        if (i >= 0 && !used.has(i) && !headers[i]) {
             idx[f] = i; used.add(i); origem[f] = 'fallback';
         } else {
             idx[f] = -1; origem[f] = 'ausente';
@@ -495,9 +505,11 @@ function processWorkbook(wb) {
 
     logColumnMapping(mat[headerIdx], idx, origem, headerIdx);
 
-    const naoEncontrados = Object.keys(origem).filter(f => origem[f] !== 'cabecalho').map(f => COLUMN_MAP[f].label);
+    const naoEncontrados = Object.keys(origem)
+        .filter(f => origem[f] !== 'cabecalho' && !COLUMN_MAP[f].optional)
+        .map(f => COLUMN_MAP[f].label);
     if (naoEncontrados.length) {
-        showWarn(`Colunas não localizadas pelo cabeçalho da linha ${headerIdx + 1}: ${naoEncontrados.join(', ')}. Foi usada a posição padrão da extração (quando disponível).`);
+        showWarn(`Colunas não localizadas pelo cabeçalho da linha ${headerIdx + 1}: ${naoEncontrados.join(', ')}.`);
     }
 
     parseRows(idx, dataRows);
