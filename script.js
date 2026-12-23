@@ -46,18 +46,24 @@ function toNumberBR(x) {
 
 function parseDateExcel(v) {
     if (typeof v === 'number') {
-        const base = new Date(Date.UTC(1899, 11, 30));
-        return new Date(base.getTime() + v * 86400000);
+        const utc = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000);
+        return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate());
     }
     if (typeof v === 'string') {
-        // Format: DD/MM/YYYY or DD/MM/YYYY HH:MM:SS
-        const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        const s = v.trim();
+        // Format: DD/MM/YYYY or DD/MM/YYYY HH:MM:SS (also DD-MM-YYYY)
+        const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
         if (m) {
             return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10));
         }
+        // Format: YYYY-MM-DD
+        const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (iso) {
+            return new Date(parseInt(iso[1], 10), parseInt(iso[2], 10) - 1, parseInt(iso[3], 10));
+        }
     }
     const d = new Date(v);
-    return isNaN(+d) ? null : d;
+    return isNaN(+d) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
 const MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -363,10 +369,8 @@ const COLUMN_MAP = {
     Chassi:      { label: 'Chassi',            fallback: 'U',  aliases: ['CHASSI', 'Chassis'] },
     Placa:       { label: 'Placa',             fallback: 'V',  aliases: ['PLACA'] },
     Consultor:   { label: 'Consultor',         fallback: 'BD', aliases: ['VENDEDOR_NOME', 'Vendedor', 'Nome Vendedor', 'Consultor'] },
-    DataReserva: { label: 'Data da Reserva',   fallback: 'AK', aliases: ['DATA_RESERVA', 'Data da Reserva', 'Data Reserva'] },
+    DataReserva: { label: 'Data da Reserva',   fallback: 'K',  aliases: ['DATA_RESERVA', 'Data da Reserva', 'Data Reserva'] },
     Descricao:   { label: 'Descrição da Peça', fallback: 'AM', aliases: ['Descrição', 'Descrição da Peça', 'Descricao Peca', 'Desc. Peça'] },
-    // "Dias" (col. E) vem zerada na extração; os dias reais estão em "dias_reservado"
-    Dias:        { label: 'Dias Reservado',    fallback: 'AO', aliases: ['dias_reservado', 'Dias Reservado', 'Dias Reserva', 'Dias'] },
     Observacao:  { label: 'Observações',       fallback: 'AU', aliases: ['OBSERVACAO', 'Observação', 'Observações', 'Obs'] },
     Preco:       { label: 'Preço',             fallback: 'AV', aliases: ['PRECO_UNITARIO', 'Preço Unitário', 'Preço', 'Valor Unitário'] },
     TipoReserva: { label: 'Tipo de Reserva',   fallback: 'BB', aliases: ['TIPO_RESERVA', 'Tipo Reserva'] }
@@ -533,10 +537,10 @@ function parseRows(idx, data) {
             ? (dataObj ? dataObj.toLocaleDateString('pt-BR') : '—')
             : (String(dataRaw).trim() || '—');
 
-        // Dias em reserva: usa a coluna; se não existir, calcula pela data da reserva
-        let diasNum = toNumberBR(raw('Dias'));
-        if (idx.Dias < 0 && dataObj && !isNaN(+dataObj)) {
-            const d0 = new Date(dataObj); d0.setHours(0, 0, 0, 0);
+        // Dias em reserva: sempre calculado pela Data da Reserva (hoje - DATA_RESERVA)
+        let diasNum = 0;
+        if (dataObj && !isNaN(+dataObj)) {
+            const d0 = new Date(dataObj.getFullYear(), dataObj.getMonth(), dataObj.getDate());
             diasNum = Math.max(0, Math.round((hoje - d0) / 86400000));
         }
 
